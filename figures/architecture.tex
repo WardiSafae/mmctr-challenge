@@ -1,0 +1,72 @@
+% Architecture de la solution MM-CTR  --  compilation : pdflatex architecture.tex
+% Sorties conseillées (dans ce dossier) :  architecture.pdf  puis  architecture.png
+%   pdftoppm -png -r 200 -singlefile architecture.pdf architecture
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{amssymb}
+\usetikzlibrary{arrows.meta,fit,backgrounds,calc}
+
+\begin{document}
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  box/.style={draw=black!60, rounded corners=3pt, align=left, inner sep=6pt,
+              minimum width=3.5cm, minimum height=1.7cm, fill=white},
+  data/.style={box, fill=gray!12},
+  core/.style={box, draw=blue!70!black, fill=blue!10, line width=1.1pt},
+  sink/.style={box, draw=green!40!black, fill=green!10, minimum width=4.6cm},
+  arr/.style={-{Stealth[length=2.6mm]}, line width=0.8pt, black!75},
+  grp/.style={draw=black!40, rounded corners=7pt, inner sep=9pt, line width=0.9pt},
+  ttl/.style={font=\sffamily\bfseries, anchor=west},
+  note/.style={font=\sffamily\footnotesize, text=black!70, align=left},
+]
+
+% ------------------------------------------------------------------ TÂCHE 1
+\node[ttl] (t1) at (-1.9,4.15) {T\^ACHE 1 \textperiodcentered{} \texttt{extract\_embeddings.py --source behavior}};
+\node[note, anchor=east] (t1n) at (15.5,4.15) {appris sur 50\,\% du train, sans label};
+
+\node[data] (raw)     at (0,0)    {\textbf{item\_raw\_feature}\\ BERT 768-d\\ CLIP-RN50 1\,024-d};
+\node[data] (content) at (4.7,0)  {\textbf{Contenu 1\,792-d}\\ L2 par modalit\'e,\\ puis z-score};
+\node[core] (tower)   at (9.4,0)  {\textbf{Tour MLP}\\ 1792 $\rightarrow$ 512 $\rightarrow$ 128\\ 985\,K param\`etres, sortie L2};
+\node[data] (emb)     at (14.1,0) {\textbf{item\_emb\_d128}\\ ligne 0 = padding\\ \`a z\'ero};
+
+\node[data] (pairs) at (9.4,2.55)  {\textbf{Paires co-vues}\\ $\leq$ 3 positions dans\\ \texttt{hist\_seq}};
+\node[data] (train) at (14.1,2.55) {\textbf{train.parquet}\\ 6\,155\,540 lignes\\ 50 items d'historique};
+\node[note] (loss)  at (2.35,2.55) {Perte InfoNCE sym\'etrique, $\tau = 0{,}1$\\
+  n\'egatifs = autres paires du lot (4\,096)\\ contr\^ole : rappel@10 (paires tenues \`a l'\'ecart)};
+
+\draw[arr] (raw)     -- (content);
+\draw[arr] (content) -- (tower);
+\draw[arr] (tower)   -- (emb);
+\draw[arr] (pairs)   -- (tower);
+\draw[arr] (train)   -- (pairs);
+
+% ------------------------------------------------------------------ TÂCHE 2
+\node[ttl] (t2) at (-1.9,-3.35) {T\^ACHE 2 \textperiodcentered{} \texttt{train.py} (\texttt{mmctr/model.py})};
+\node[note, anchor=east] (t2n) at (15.5,-3.35) {m\^eme 50\,\% du train que l'embedding};
+
+\node[data] (data) at (0,-5.5)    {\textbf{Donn\'ees d'entr\'ee}\\ ids, tags, niveaux\\ de likes et de vues\\ + valid et test};
+\node[box]  (item) at (4.7,-5.5)  {\textbf{Item (192-d)}\\ ID appris : 64\\ tags (moyenne) : 64\\ embedding fig\'e : 64};
+\node[core] (tf)   at (9.4,-5.5)  {\textbf{Transformer}\\ 2 couches, pr\'e-LN\\ historique $\oplus$ cible\\ attention sur la cible};
+\node[box]  (dcn)  at (14.1,-5.5) {\textbf{DCNv2 $\parallel$ MLP}\\ 3 couches crois\'ees\\ MLP 1024-512-256\\ $\rightarrow$ logit, sigmo\"ide};
+
+\draw[arr] (data) -- (item);
+\draw[arr] (item) -- (tf);
+\draw[arr] (tf)   -- (dcn);
+
+% embeddings de la Tâche 1 vers la Tâche 2
+\draw[arr] (emb.south) -- ++(0,-1.15) -| (item.north);
+\node[note, fill=white, inner sep=1pt] at (9.4,-2.35) {\texttt{item\_emb\_d128.parquet}};
+
+% ------------------------------------------------------------------ SORTIE
+\node[sink] (sub) at (14.1,-9.2) {\textbf{Soumission Codabench}\\ \texttt{prediction.csv} : ID, Task1\&2\\ \texttt{submission.zip}};
+\draw[arr] (dcn) -- (sub);
+\node[note, anchor=west] at (-1.9,-8.75) {T\^ache 2 seule : l'embedding de r\'ef\'erence vient d'\texttt{item\_info.parquet}.};
+\node[note, anchor=west] at (-1.9,-9.4)  {Cascade 1 \& 2 : \texttt{item\_emb\_d128.parquet} le remplace ; deux mod\`eles s\'epar\'es.};
+
+% ------------------------------------------------------------------ GROUPES
+\begin{scope}[on background layer]
+  \node[grp, fill=blue!3,  fit=(t1)(t1n)(raw)(emb)(loss)(train)] (g1) {};
+  \node[grp, fill=black!2, fit=(t2)(t2n)(data)(dcn)] (g2) {};
+\end{scope}
+
+\end{tikzpicture}
+\end{document}

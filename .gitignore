@@ -1,0 +1,39 @@
+__pycache__/
+*.pyc
+data/
+outputs/
+submission/
+*.pt
+*.zip
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+out*/
+
+# Données (trop lourdes pour GitHub, à télécharger séparément)
+data/
+*.parquet
+*.zip
+
+# Checkpoints et sorties
+out/
+out_*/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+
+# Environnements
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+*.key

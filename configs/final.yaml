@@ -1,0 +1,40 @@
+# Réglages exacts du run complet rapporté dans le README (AUC validation 0.7434).
+data:
+  dir: data/MicroLens_1M_x2
+  train: train.parquet
+  valid: valid.parquet
+  test: test_unlabeled.parquet
+  item_info: item_info.parquet
+  item_emb_path: null          # null -> embeddings de référence (item_info.parquet) ; sinon sortie de la Tâche 1
+  emb_col: item_emb_d128
+  seq_col: hist_seq            # historique (x2 : hist_seq, longueur fixe 50 ; x1 : item_seq)
+  seq_len: 64                  # réglage du run rapporté (longueur réelle 50 + 14 de padding)
+  max_train_rows: null         # ex. 500000 pour entraîner sur un sous-ensemble
+  max_tags: 5
+  side_cols: [likes_level, views_level]   # ignorées si absentes du fichier
+
+model:
+  emb_dim: 64
+  tf_layers: 2
+  heads: 4
+  dropout: 0.2
+  cross_layers: 3
+  dnn_hidden: [1024, 512, 256]
+  head_hidden: [64, 32]
+
+train:
+  lr: 0.0005
+  weight_decay: 0.00001
+  batch_size: 1024
+  epochs: 3
+  patience: 1
+  scheduler: cosine            # none | cosine
+  min_lr: 0.000001
+  seed: 2025
+  amp: true
+
+output:
+  dir: outputs/run1
+  id_col: ID
+  pred_columns: ["Task1&2"]   # nom de colonne imposé par le classement unifié (depuis le 2026-10-16)
+  csv_name: prediction.csv    # nom confirmé par l'exemple prediction.zip des organisateurs

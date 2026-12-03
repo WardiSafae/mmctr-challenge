@@ -1,0 +1,8 @@
+# Config minuscule pour tester le pipeline sur données synthétiques (CPU).
+data: {dir: data/synthetic, train: train.parquet, valid: valid.parquet, test: test_unlabeled.parquet,
+       item_info: item_info.parquet, item_emb_path: null, emb_col: item_emb_d128,
+       seq_col: hist_seq, seq_len: 40, max_tags: 5, max_train_rows: null, side_cols: [likes_level, views_level]}
+model: {emb_dim: 16, tf_layers: 1, heads: 4, dropout: 0.1, cross_layers: 2,
+        dnn_hidden: [64, 32], head_hidden: [16]}
+train: {lr: 0.002, weight_decay: 0.000001, batch_size: 256, epochs: 4, patience: 2, seed: 2025, amp: false, scheduler: cosine}
+output: {dir: outputs/smoke, id_col: ID, pred_columns: ["Task1&2"]}
