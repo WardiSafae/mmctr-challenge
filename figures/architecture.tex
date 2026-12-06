@@ -1,72 +1,110 @@
-% Architecture de la solution MM-CTR  --  compilation : pdflatex architecture.tex
-% Sorties conseillées (dans ce dossier) :  architecture.pdf  puis  architecture.png
-%   pdftoppm -png -r 200 -singlefile architecture.pdf architecture
-\documentclass[tikz,border=10pt]{standalone}
-\usepackage{amssymb}
-\usetikzlibrary{arrows.meta,fit,backgrounds,calc}
+% Solution architecture (English). Compile with:  pdflatex -interaction=nonstopmode architecture.tex
+% Then export a PNG:                              pdftoppm -png -r 200 -singlefile architecture.pdf architecture
+\documentclass[tikz,border=14pt]{standalone}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,fit,backgrounds}
 
 \begin{document}
 \begin{tikzpicture}[
   font=\sffamily\small,
-  box/.style={draw=black!60, rounded corners=3pt, align=left, inner sep=6pt,
-              minimum width=3.5cm, minimum height=1.7cm, fill=white},
-  data/.style={box, fill=gray!12},
-  core/.style={box, draw=blue!70!black, fill=blue!10, line width=1.1pt},
-  sink/.style={box, draw=green!40!black, fill=green!10, minimum width=4.6cm},
-  arr/.style={-{Stealth[length=2.6mm]}, line width=0.8pt, black!75},
-  grp/.style={draw=black!40, rounded corners=7pt, inner sep=9pt, line width=0.9pt},
-  ttl/.style={font=\sffamily\bfseries, anchor=west},
-  note/.style={font=\sffamily\footnotesize, text=black!70, align=left},
+  >=Stealth,
+  blk/.style={draw=black!65, rounded corners=5pt, fill=white, align=left, inner sep=8pt,
+              line width=0.9pt, text width=4.9cm, minimum height=1.85cm},
+  inp/.style={blk, fill=gray!7, draw=black!50},
+  t1/.style={blk, fill=blue!5, draw=blue!65!black, line width=1.05pt},
+  t2/.style={blk, fill=teal!5, draw=teal!65!black, line width=1.05pt},
+  outb/.style={blk, fill=green!7, draw=green!45!black, line width=1.05pt},
+  arr/.style={->, draw=black!82, line width=1.0pt, rounded corners=4pt},
+  farr/.style={->, draw=blue!75!black, line width=1.3pt, rounded corners=4pt},
+  lbl/.style={font=\sffamily\footnotesize, text=black!90, fill=white, inner sep=2.5pt,
+              rounded corners=2pt, draw=black!20},
+  g1/.style={draw=blue!50!black, fill=blue!2, rounded corners=8pt, inner sep=12pt, line width=1.0pt},
+  g2/.style={draw=teal!55!black, fill=teal!2, rounded corners=8pt, inner sep=12pt, line width=1.0pt},
+  g3/.style={draw=green!45!black, fill=green!2.5, rounded corners=8pt, inner sep=12pt, line width=1.0pt},
 ]
+% ===================== SECTION 1: TASK 1 =====================
+\node[font=\sffamily\large\bfseries, anchor=west, text=blue!70!black] (s1_title)
+  at (0.4, 15.6) {1. Task 1 --- Behavior Embedding Extractor (\texttt{extract\_embeddings.py --source behavior})};
+\node[font=\sffamily\small, anchor=east, text=black!65] (s1_sub)
+  at (23.6, 14.9) {50\% train subset (fixed seed 0) $\bullet$ No click labels $\bullet$ Decoupled from CTR};
 
-% ------------------------------------------------------------------ TÂCHE 1
-\node[ttl] (t1) at (-1.9,4.15) {T\^ACHE 1 \textperiodcentered{} \texttt{extract\_embeddings.py --source behavior}};
-\node[note, anchor=east] (t1n) at (15.5,4.15) {appris sur 50\,\% du train, sans label};
+\node[inp] (raw) at (2.8, 13.4) {
+  \textbf{Multimodal Content}\\ \texttt{item\_raw\_feature.parquet}\\ BERT (768-d)\\ + \\ CLIP-RN50 (1024-d)\\ 91,717 items};
+\node[t1] (norm) at (11.1, 13.4) {
+  \textbf{Modality Norm \& Z-Score}\\ L2 norm BERT separately\\ L2 norm CLIP separately\\
+  Concat $\rightarrow$ 1792-d, dim-wise z-score};
+\node[inp] (seq) at (2.8, 9.8) {
+  \textbf{Watch Histories (Unlabeled)}\\ \texttt{train.parquet} (\texttt{hist\_seq}, len 50)\\
+  No click labels, target, or \texttt{user\_id}\\ Timestamps \& \texttt{user\_id} ignored};
+\node[t1] (pairs) at (11.1, 9.8) {
+  \textbf{Co-Viewed Pair Sampling}\\ Window $|\Delta \text{pos}| \in \{1, 2, 3\}$\\
+  Distinct real items ($id > 0, i \neq j$)\\ $\sim$3.80M train / 20k held-out (Recall@10)};
+\node[t1, minimum height=2.4cm, text width=5.0cm] (tower) at (21.3, 11.6) {
+  \textbf{Shared MLP Tower (985K params)}\\ $1792 \rightarrow 512 \rightarrow 128$ (LN, GELU, drop 0.1)\\
+  L2-normalized output embeddings\\ Symmetric InfoNCE ($\tau=0.1$, bs 4096)\\ Same-item off-diagonal mask; 2 epochs};
+\node[outb, minimum height=2.2cm, text width=5.2cm] (emb128) at (21.3, 5.2) {
+  \textbf{Behavior Embedding Table}\\ \texttt{item\_emb\_d128.parquet}\\ 128-d L2 vector per item\\
+  Row \texttt{item\_id=0} forced to zeros\\ Saved + \texttt{embedding\_report.json}};
 
-\node[data] (raw)     at (0,0)    {\textbf{item\_raw\_feature}\\ BERT 768-d\\ CLIP-RN50 1\,024-d};
-\node[data] (content) at (4.7,0)  {\textbf{Contenu 1\,792-d}\\ L2 par modalit\'e,\\ puis z-score};
-\node[core] (tower)   at (9.4,0)  {\textbf{Tour MLP}\\ 1792 $\rightarrow$ 512 $\rightarrow$ 128\\ 985\,K param\`etres, sortie L2};
-\node[data] (emb)     at (14.1,0) {\textbf{item\_emb\_d128}\\ ligne 0 = padding\\ \`a z\'ero};
+\draw[arr] (raw.east) -- node[lbl, align=center, above] {BERT 768 +\\ CLIP 1024} (norm.west);
+\draw[arr] (seq.east) -- node[lbl, align=center, above] {50-step \\histories} (pairs.west);
+\draw[arr] (norm.east) -- ++(2, 0) |- node[lbl, pos=0.35, above] {z-scored 1792-d} ([yshift=0.55cm]tower.west);
+\draw[arr] (pairs.east) -- ++(2, 0) |- node[lbl, pos=0.35, align=center, below] {co-viewed pairs + batch negs} ([yshift=-0.55cm]tower.west);
+\draw[arr] (tower.south) -- ++(0, -1.35) -| node[lbl, pos=0.65, right] {128-d L2 vectors} (emb128.north);
 
-\node[data] (pairs) at (9.4,2.55)  {\textbf{Paires co-vues}\\ $\leq$ 3 positions dans\\ \texttt{hist\_seq}};
-\node[data] (train) at (14.1,2.55) {\textbf{train.parquet}\\ 6\,155\,540 lignes\\ 50 items d'historique};
-\node[note] (loss)  at (2.35,2.55) {Perte InfoNCE sym\'etrique, $\tau = 0{,}1$\\
-  n\'egatifs = autres paires du lot (4\,096)\\ contr\^ole : rappel@10 (paires tenues \`a l'\'ecart)};
-
-\draw[arr] (raw)     -- (content);
-\draw[arr] (content) -- (tower);
-\draw[arr] (tower)   -- (emb);
-\draw[arr] (pairs)   -- (tower);
-\draw[arr] (train)   -- (pairs);
-
-% ------------------------------------------------------------------ TÂCHE 2
-\node[ttl] (t2) at (-1.9,-3.35) {T\^ACHE 2 \textperiodcentered{} \texttt{train.py} (\texttt{mmctr/model.py})};
-\node[note, anchor=east] (t2n) at (15.5,-3.35) {m\^eme 50\,\% du train que l'embedding};
-
-\node[data] (data) at (0,-5.5)    {\textbf{Donn\'ees d'entr\'ee}\\ ids, tags, niveaux\\ de likes et de vues\\ + valid et test};
-\node[box]  (item) at (4.7,-5.5)  {\textbf{Item (192-d)}\\ ID appris : 64\\ tags (moyenne) : 64\\ embedding fig\'e : 64};
-\node[core] (tf)   at (9.4,-5.5)  {\textbf{Transformer}\\ 2 couches, pr\'e-LN\\ historique $\oplus$ cible\\ attention sur la cible};
-\node[box]  (dcn)  at (14.1,-5.5) {\textbf{DCNv2 $\parallel$ MLP}\\ 3 couches crois\'ees\\ MLP 1024-512-256\\ $\rightarrow$ logit, sigmo\"ide};
-
-\draw[arr] (data) -- (item);
-\draw[arr] (item) -- (tf);
-\draw[arr] (tf)   -- (dcn);
-
-% embeddings de la Tâche 1 vers la Tâche 2
-\draw[arr] (emb.south) -- ++(0,-1.15) -| (item.north);
-\node[note, fill=white, inner sep=1pt] at (9.4,-2.35) {\texttt{item\_emb\_d128.parquet}};
-
-% ------------------------------------------------------------------ SORTIE
-\node[sink] (sub) at (14.1,-9.2) {\textbf{Soumission Codabench}\\ \texttt{prediction.csv} : ID, Task1\&2\\ \texttt{submission.zip}};
-\draw[arr] (dcn) -- (sub);
-\node[note, anchor=west] at (-1.9,-8.75) {T\^ache 2 seule : l'embedding de r\'ef\'erence vient d'\texttt{item\_info.parquet}.};
-\node[note, anchor=west] at (-1.9,-9.4)  {Cascade 1 \& 2 : \texttt{item\_emb\_d128.parquet} le remplace ; deux mod\`eles s\'epar\'es.};
-
-% ------------------------------------------------------------------ GROUPES
 \begin{scope}[on background layer]
-  \node[grp, fill=blue!3,  fit=(t1)(t1n)(raw)(emb)(loss)(train)] (g1) {};
-  \node[grp, fill=black!2, fit=(t2)(t2n)(data)(dcn)] (g2) {};
+  \node[g1, fit=(s1_title)(s1_sub)(raw)(seq)(tower)] {};
 \end{scope}
 
+% ===================== SECTION 2: TASK 2 =====================
+\node[font=\sffamily\large\bfseries, anchor=west, text=teal!70!black] (s2_title)
+  at (0.4, 5.6) {2. Task 2 --- CTR Model (\texttt{train.py} / \texttt{mmctr/model.py})};
+\node[font=\sffamily\small, anchor=west, text=black!65] (s2_sub)
+  at (0.4, 5.15) {Single end-to-end CTR net (23.76M total / 12.02M trainable)};
+
+\node[inp] (ctr_in) at (2.8, 3.2) {
+  \textbf{CTR Inputs}\\ \texttt{hist\_seq} (50) + target \texttt{item\_id}\\ \texttt{item\_tags} (max 5) + likes/views levels\\
+  Same 50\% train split; full valid \& test};
+\node[t2] (item_vec) at (11.8, 3.2) {
+  \textbf{Item Representation (192-d)}\\ Learned \texttt{item\_id} emb: 64-d\\ Masked tag mean emb: 64-d\\
+  Frozen 128-d $\rightarrow$ Linear+LN: 64-d};
+\node[t2] (trans_blk) at (2.8, -1.4) {
+  \textbf{Seq Encoding + Target Attention}\\ Hist (192) $\oplus$ Target (192) + pos emb $\rightarrow$ 384-d\\
+  2-layer Pre-LN Transformer (4 heads, FFN 768)\\ Target-guided attention $\rightarrow$ 384-d context};
+\node[t2] (dcn_blk) at (11.8, -1.4) {
+  \textbf{DCNv2 $\parallel$ MLP \& Click Head}\\ Concat 704-d: target (192) $\oplus$ levels (128) $\oplus$ ctx (384)\\
+  3-layer \texttt{CrossNetV2} $\parallel$ MLP (1024-512-256)\\ Concat (960-d) $\rightarrow$ $64 \rightarrow 32 \rightarrow 1$ (BCEWithLogits)};
+
+\draw[farr] (emb128.west) -- ++(-1.4, 0) |- node[lbl, pos=0.45, above, align=center, fill=blue!5, text=blue!75!black]
+  {Frozen\\ \texttt{item\_emb\_d128}\\(no joint backprop)} (item_vec.east);
+\draw[arr] (ctr_in.east) -- node[lbl, above] {IDs, tags} (item_vec.west);
+\draw[arr] (item_vec.south) -- ++(0, -0.95) -| node[lbl, pos=0.25, above] {192-d target \& history items} (trans_blk.north);
+\draw[arr] (trans_blk.east) -- node[lbl, align=center, above] {384-d \\target-aware history} (dcn_blk.west);
+\node[font=\sffamily\scriptsize, text=black!65, align=center] at (7.0, 0.55)
+  {likes/views levels skip the item vector\\ and join the DCN block (concat 704-d)};
+
+\begin{scope}[on background layer]
+  \node[g2, fit=(s2_title)(s2_sub)(ctr_in)(item_vec)(trans_blk)(dcn_blk)] {};
+\end{scope}
+
+% ===================== SECTION 3: OUTPUTS & RESULTS =====================
+\node[font=\sffamily\large\bfseries, anchor=west, text=green!50!black] (s3_title)
+  at (0.4, -6.0) {3. Outputs \& Key Results};
+\node[outb, text width=6.2cm, minimum height=3.3cm] (sub_out) at (4.2, -8.5) {
+  \textbf{Submission \& Eval Artifacts}\\ \texttt{submission.zip} $\rightarrow$ \texttt{prediction.csv}\\
+  Columns: \texttt{ID,Task1\&2} (343,025 rows)\\ Guards: \texttt{check\_leakage.py}, \texttt{test\_smoke.py}\\
+  DIN eval helper: \texttt{prepare\_din\_eval.py}};
+\node[inp, text width=12.4cm, minimum height=3.3cm] (qa_box) at (15.1, -8.5) {
+  \textbf{Headline Results \& Training Details}\\
+  $\bullet$ \textbf{Cascade vs Task 2 alone (50\% train, seed 2025)}: Valid AUC \textbf{0.7503} vs. \textbf{0.7287} (\textbf{+0.0216}); Codabench Test AUC \textbf{0.7496} vs. \textbf{0.7280} (\textbf{+0.0216}); PCA valid = 0.7284\\
+  $\bullet$ \textbf{Task 1 on organizers' fixed DIN (FuxiCTR, \texttt{--quick}; valid AUC, single config, 1 seed)}: \texttt{std} \textbf{0.774850} vs. \texttt{ref} \textbf{0.760546} (\textbf{+0.0143}; logloss \textbf{0.420167} vs. \textbf{0.427608})\\
+  $\bullet$ \textbf{CTR training}: AdamW ($\text{lr}=5\times 10^{-4}$, $\text{wd}=10^{-5}$), batch 1024, cosine LR, 3 epochs (patience 1), grad clip 5.0; Task 2 alone at 100\% train = 0.7434 (valid AUC, organizers' embeddings)};
+
+\draw[arr] (dcn_blk.south) -- ++(0, -1.25) -| node[lbl, pos=0.25, above] {test click probabilities} (sub_out.north);
+\begin{scope}[on background layer]
+  \node[g3, fit=(s3_title)(sub_out)(qa_box)] {};
+\end{scope}
 \end{tikzpicture}
 \end{document}
